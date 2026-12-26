@@ -15,6 +15,16 @@
   #zona.mini button { font-size: clamp(26px, 11vmin, 72px); }
   #zona.mini.letras button { font-size: clamp(16px, 5vmin, 30px); hyphens: auto; overflow-wrap: break-word; }
   #zona.muchos { grid-auto-rows: minmax(58px, auto); align-content: start; overflow-y: auto; touch-action: pan-y; } #zona.muchos button { font-size: 18px; border-radius: 16px; touch-action: pan-y; }
+  #zona.modo { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #zona.modo .fila { display: flex; gap: 12px; width: 100%; } #zona.modo .fila button { flex: 1; min-height: 64px; font-size: 20px; border-radius: 18px; }
+  #campo { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; position: relative; touch-action: none; }
+  #bandeja { width: min(78vmin, 56vh); aspect-ratio: 1; border-radius: 50%; background: #c9ced6; border: 10px solid #8f98a6; position: relative; } #bandeja i { position: absolute; left: 50%; top: 50%; width: 22%; aspect-ratio: 1; margin: -11%; border-radius: 50%; background: var(--c); border: 5px solid #1a0d26; }
+  #aro { width: min(74vmin, 54vh); aspect-ratio: 1; border-radius: 50%; border: 26px solid #1a0d26; background: linear-gradient(#1a0d26, #1a0d26) center / 100% 20% no-repeat, linear-gradient(#1a0d26, #1a0d26) center bottom / 20% 50% no-repeat; box-shadow: inset 0 0 0 5px var(--c), 0 0 0 5px var(--c); }
+  #vaso { font-size: min(46vmin, 32vh); line-height: 1; }
+  #lienzo { background: #fff; border: 5px solid #1a0d26; border-radius: 16px; touch-action: none; }
+  #pista { font-size: 16px; font-weight: 600; opacity: .85; text-align: center; margin: 0; min-height: 1.3em; }
+  #zona.modo .fila button { padding: 6px; } #zona.modo .fila button:nth-last-child(n+3), #zona.modo .fila button:nth-last-child(n+3) ~ button { font-size: 16px; }
+  @media (orientation: landscape) { #zona.modo { flex-direction: row; } #zona.modo .fila { flex-direction: column; width: 24%; height: 100%; } #zona.modo .fila button { max-height: 120px; } #campo { height: 100%; } #bandeja, #aro { width: auto; height: min(56vh, 40vw); } #pista { width: 22%; } }
   .aviso { place-self: center; text-align: center; font-size: 24px; padding: 20px; }
 </style></head><body>
 <div id="barra"><span id="nombre">Mando</span><button id="cambiar" hidden>Cambiar</button></div><div id="texto"></div><div id="zona"><div class="aviso">Conectando…</div></div>
@@ -33,7 +43,7 @@ try { const g = sessionStorage.getItem('yo'); if (g === '0' || g === '1') yo = +
 const cifrar = async o => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(JSON.stringify(o)))); return aB64(new Uint8Array([...iv, ...c])); };
 const descifrar = async t => { const u = deB64(t); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k, u.slice(12)))); };
 const mandar = o => { if (canal && canal.readyState === 'open') canal.send(JSON.stringify(o)); };
-function aviso(txt, boton, fn) { vista = null; texto.replaceChildren(); zona.className = ''; zona.style.gridTemplateColumns = ''; const d = document.createElement('div'); d.className = 'aviso'; d.textContent = txt; zona.replaceChildren(d); if (boton) { const b = document.createElement('button'); b.textContent = boton; b.onclick = fn; zona.append(b); } }
+function aviso(txt, boton, fn) { vista = hecho = null; texto.replaceChildren(); zona.className = ''; zona.style.gridTemplateColumns = ''; const d = document.createElement('div'); d.className = 'aviso'; d.textContent = txt; zona.replaceChildren(d); if (boton) { const b = document.createElement('button'); b.textContent = boton; b.onclick = fn; zona.append(b); } }
 
 function colgar() { if (buzon) buzon.close(); buzon = null; if (corte) corte.abort(); corte = null; }
 function cerrar() { turno++; colgar(); if (canal) canal.onclose = canal.onmessage = canal.onopen = null; if (pc) pc.close(); pc = canal = null; dedos.clear(); }
@@ -66,18 +76,21 @@ function otraVez() {
   aviso('Volviendo a conectar…'); const t = turno; setTimeout(() => { if (t === turno) conectar(); }, Math.min(8000, 700 * fallos));
 }
 
-function quien() { yo = null; $('nombre').textContent = 'Mando'; $('cambiar').hidden = true; document.body.style.setProperty('--c', '#7a4bd1'); vista = null; texto.innerHTML = '<h1>¿Quién eres?</h1>'; zona.className = '';
+function quien() { yo = null; hecho = null; $('nombre').textContent = 'Mando'; $('cambiar').hidden = true; document.body.style.setProperty('--c', '#7a4bd1'); vista = null; texto.innerHTML = '<h1>¿Quién eres?</h1>'; zona.className = '';
   zona.style.gridTemplateColumns = '1fr 1fr'; zona.replaceChildren(...nombres.map((n, p) => { const b = document.createElement('button'); b.textContent = n; b.style.background = colores[p]; b.onclick = () => { soy(p); despierto(); }; return b; })); }
-function soy(p) { yo = p; try { sessionStorage.setItem('yo', p); } catch { /* sin memoria */ } $('nombre').textContent = nombres[p]; $('cambiar').hidden = false; document.body.style.setProperty('--c', colores[p]); aviso('¡Listo!'); mandar({ t: 'soy', p }); }
+function soy(p) { yo = p; try { sessionStorage.setItem('yo', p); } catch { /* sin memoria */ } $('nombre').textContent = nombres[p]; $('cambiar').hidden = false; document.body.style.setProperty('--c', colores[p]); aviso('¡Listo!'); mandar({ t: 'soy', p, v: 2 }); }
 $('cambiar').onclick = quien;
 
 function recibir(o) {
   if (o.t === 'hola') { nombres = o.nombres; colores = o.colores; if (yo === null) quien(); else soy(yo); }
   else if (o.t === 'v' && yo !== null) pintar(o);
+  else if (o.t === 'centro') cero = null;
+  else if (o.t === 'zum' && navigator.vibrate) navigator.vibrate(Math.min(400, o.ms | 0));
 }
 function pintar(o) {
   const mismos = vista && vista.m === o.m && vista.l.length === o.l.length && o.l.length, iguales = mismos && vista.l.join('|') === o.l.join('|'); vista = o;
   texto.replaceChildren(); if (o.h) { const h = document.createElement('h1'); h.textContent = o.h; texto.append(h); } if (o.d) { const p = document.createElement('p'); p.textContent = o.d; texto.append(p); }
+  if (MODOS.includes(o.m)) { modo(o); return; } hecho = null;
   // Si los botones son los mismos no se vuelven a crear: se perdería el toque a medias o se soltaría lo que esté apretado.
   if (iguales) return;
   if (mismos && o.m === 'mini') { [...zona.children].forEach((b, i) => { b.textContent = o.l[i]; }); return; }
@@ -95,6 +108,7 @@ const dedos = new Map();
 const toca = (b, i) => { b.classList.add('on'); if (navigator.vibrate) navigator.vibrate(12); mandar({ t: 'd', i, n: vista.n }); };
 zona.addEventListener('pointerdown', e => {
   const b = e.target.closest('button[data-i]'); if (!b || !vista) return;
+  if (MODOS.includes(vista.m)) return;
   if (vista.m !== 'mini') { if (!zona.classList.contains('muchos')) e.preventDefault(); return; }
   e.preventDefault(); if ([...dedos.values()].some(d => d.b === b)) return; dedos.set(e.pointerId, { b, i: +b.dataset.i }); toca(b, +b.dataset.i);
 });
@@ -103,8 +117,74 @@ addEventListener('pointerup', suelta); addEventListener('pointercancel', suelta)
 function soltarTodo() { for (const d of dedos.values()) { d.b.classList.remove('on'); mandar({ t: 'u', i: d.i }); } dedos.clear(); }
 // En los menús cuenta el toque completo (así se puede deslizar la lista) y, recién salida la pregunta, medio segundo de calma:
 // quien venía tocando «Seguir» deprisa contestaría sin haberla leído.
-zona.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b || !vista || vista.m === 'mini') return; if (vista.l.length > 1 && performance.now() - cuando < 500) return; toca(b, +b.dataset.i); setTimeout(() => b.classList.remove('on'), 150); });
+zona.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b || !vista || vista.m === 'mini') return; if (vista.s) permiso(); if (vista.l.length > 1 && !MODOS.includes(vista.m) && performance.now() - cuando < 500) return; toca(b, +b.dataset.i); setTimeout(() => b.classList.remove('on'), 150); });
 addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------------------------------------------------------------- inclinar, girar, agitar y dibujar
+// El movimiento no sale de aquí más que hacia el juego, y solo mientras se juega un minijuego que lo usa.
+// Si el móvil no tiene sensores o no se da permiso, se hace lo mismo con el dedo: nadie se queda sin jugar.
+const MODOS = ['inclina', 'volante', 'agita', 'dibuja'], corta = v => Math.round(v * 1000) / 1000, tope = v => Math.max(-1, Math.min(1, v));
+const PISTA = { inclina: 'Sujétalo como una bandeja', volante: 'Cógelo con las dos manos, como un volante', agita: 'Sujétalo fuerte y agítalo' }, DEDO = { inclina: 'o mueve el dedo por la bandeja', volante: 'o arrastra el dedo a los lados', agita: 'o frota la pantalla con el dedo' };
+let hecho = null, cero = null, arriba = null, visto = 0, fuerza = 0, muestras = 0, media = null, dedo = null, roce = 0, dado = false;
+function permiso() {   // iPhone lo pregunta una vez, y solo si se pide al tocar un botón
+  if (dado) return; const pide = [window.DeviceOrientationEvent, window.DeviceMotionEvent].filter(C => C && C.requestPermission).map(C => C.requestPermission());
+  if (!pide.length) { dado = true; return; } Promise.all(pide).then(r => { dado = r.every(x => x === 'granted'); }).catch(() => {});
+}
+// Hacia dónde queda «arriba» visto desde el móvil. Con esto no importa cómo esté girado ni si es Android o iPhone.
+addEventListener('deviceorientation', e => { if (e.beta === null || e.gamma === null) return; const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180; arriba = [-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)]; visto = performance.now(); });
+addEventListener('devicemotion', e => {
+  let a = e.acceleration; if (!a || a.x === null) { const c = e.accelerationIncludingGravity; if (!c || c.x === null) return; media = media ? { x: media.x * 0.9 + c.x * 0.1, y: media.y * 0.9 + c.y * 0.1, z: media.z * 0.9 + c.z * 0.1 } : { x: c.x, y: c.y, z: c.z }; a = { x: c.x - media.x, y: c.y - media.y, z: c.z - media.z }; }
+  fuerza += Math.hypot(a.x, a.y, a.z); muestras++; if (hecho && hecho.m === 'agita') visto = performance.now();
+});
+const giro = () => ((screen.orientation ? screen.orientation.angle : window.orientation || 0) * Math.PI) / 180;
+function postura(m) {
+  if (!arriba) return null; if (!cero) { const g = giro(); cero = { g, q: null }; }
+  const s = Math.sin(cero.g), c = Math.cos(cero.g), der = arriba[0] * c - arriba[1] * s, alto = arriba[0] * s + arriba[1] * c, as = v => Math.asin(tope(v));
+  const q = m === 'volante' ? [Math.hypot(der, alto) > 0.35 ? Math.atan2(-der, alto) : as(-der), 0] : [as(-der), as(alto)]; cero.q ??= q;
+  let dx = q[0] - cero.q[0]; if (dx > Math.PI) dx -= 2 * Math.PI; if (dx < -Math.PI) dx += 2 * Math.PI; return [tope(dx / (m === 'volante' ? 0.85 : 0.42)), tope((q[1] - cero.q[1]) / 0.42)];
+}
+function modo(o) {
+  const clave = o.m + o.x.r + o.l.join('|'); if (hecho && hecho.clave === clave) return;
+  const antes = hecho; soltarTodo(); hecho = { clave, m: o.m, r: o.x.r, trazos: antes && antes.r === o.x.r ? antes.trazos : [] }; if (!antes || antes.r !== o.x.r) { cero = null; dedo = null; }
+  zona.className = 'modo'; zona.style.gridTemplateColumns = ''; const campo = document.createElement('div'); campo.id = 'campo';
+  const fila = document.createElement('div'); fila.className = 'fila'; const boton = (t, fn, i) => { const b = document.createElement('button'); b.textContent = t; if (fn) b.onclick = fn; else b.dataset.i = i; fila.append(b); return b; };
+  if (o.m === 'dibuja') { campo.innerHTML = '<canvas id="lienzo"></canvas>'; boton('🧽 Borrar', () => { hecho.trazos = []; mandar({ t: 'borra', r: hecho.r }); repintar(); }); o.l.forEach((t, i) => boton(t, null, i)); zona.replaceChildren(campo, fila); lienzo(); return; }
+  campo.innerHTML = o.m === 'inclina' ? '<div id="bandeja"><i></i></div>' : o.m === 'volante' ? '<div id="aro"></div>' : '<div id="vaso">🍹</div>';
+  const pista = document.createElement('p'); pista.id = 'pista'; boton(o.m === 'agita' ? '📳 Usar el movimiento' : '🎯 Centrar', () => { permiso(); cero = null; dedo = null; }); zona.replaceChildren(campo, pista, fila);
+}
+function lienzo() {
+  const c = $('lienzo'), campo = $('campo'), lado = Math.floor(Math.min(campo.clientWidth, campo.clientHeight)) - 4, d = window.devicePixelRatio || 1; if (lado < 40) return;
+  c.style.width = c.style.height = lado + 'px'; c.width = c.height = Math.round(lado * d); repintar();
+}
+function repintar() {
+  const c = $('lienzo'); if (!c || !hecho) return; const g = c.getContext('2d'), w = c.width; g.clearRect(0, 0, w, w); g.lineWidth = w * 0.022; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#2a1838';
+  for (const t of hecho.trazos) { g.beginPath(); g.moveTo(t[0] * w, t[1] * w); for (let i = 0; i < t.length; i += 2) g.lineTo(t[i] * w + 0.01, t[i + 1] * w); g.stroke(); }
+}
+const punto = (e, el) => { const r = el.getBoundingClientRect(), b = el.clientLeft || 0; return [Math.max(0, Math.min(1, (e.clientX - r.left - b) / (r.width - 2 * b))), Math.max(0, Math.min(1, (e.clientY - r.top - b) / (r.height - 2 * b)))].map(corta); };
+let trazo = null;   // { id: el dedo, n: qué trazo, cola: lo que falta por mandar }
+zona.addEventListener('pointerdown', e => {
+  if (!hecho || !e.target.closest('#campo')) return; e.preventDefault();
+  if (hecho.m === 'dibuja') { const c = e.target.closest('#lienzo'); if (!c || trazo || hecho.trazos.length > 250) return; const q = punto(e, c); trazo = { id: e.pointerId, n: hecho.trazos.push([...q]) - 1, de: hecho, cola: [...q] }; repintar(); return; }
+  dedo = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0, ux: e.clientX, uy: e.clientY };
+});
+addEventListener('pointermove', e => {
+  if (trazo && trazo.id === e.pointerId && hecho && hecho.trazos[trazo.n] && $('lienzo')) { for (const x of (e.getCoalescedEvents ? e.getCoalescedEvents() : []).concat(e)) { const q = punto(x, $('lienzo')), t = hecho.trazos[trazo.n]; if (Math.hypot(q[0] - t[t.length - 2], q[1] - t[t.length - 1]) < 0.006) continue; t.push(...q); trazo.cola.push(...q); } repintar(); }
+  if (dedo && dedo.id === e.pointerId) { const r = innerWidth * 0.32; dedo.x = tope((e.clientX - dedo.x0) / r); dedo.y = tope((e.clientY - dedo.y0) / r); roce += Math.hypot(e.clientX - dedo.ux, e.clientY - dedo.uy); dedo.ux = e.clientX; dedo.uy = e.clientY; }
+});
+const alzar = e => { if (trazo && trazo.id === e.pointerId) { vaciar(); trazo = null; } if (dedo && dedo.id === e.pointerId) { dedo.id = null; dedo.x = dedo.y = 0; } }; addEventListener('pointerup', alzar); addEventListener('pointercancel', alzar);
+function vaciar() { if (!trazo) return; if (trazo.de !== hecho) { trazo = null; return; } while (trazo.cola.length) mandar({ t: 's', r: hecho.r, n: trazo.n, q: trazo.cola.splice(0, 200) }); }
+setInterval(() => {   // 30 veces por segundo; si la conexión va cargada se salta uno, que el siguiente ya trae lo último
+  if (!hecho || !vista || document.hidden || !canal || canal.readyState !== 'open') { fuerza = muestras = roce = 0; return; }
+  if (hecho.m === 'dibuja') { vaciar(); return; }
+  const siente = performance.now() - visto < 700, q = dedo && dedo.id !== null ? [dedo.x, dedo.y] : siente && hecho.m !== 'agita' ? postura(hecho.m) : dedo ? [0, 0] : null;
+  const e = Math.max(muestras ? fuerza / muestras : 0, roce / innerWidth * 90); fuerza = muestras = roce = 0;
+  const pista = $('pista'), txt = (siente ? PISTA[hecho.m] : 'Toca el botón de abajo para usar el movimiento,') + ' ' + (siente ? '' : DEDO[hecho.m]); if (pista && pista.textContent !== txt) pista.textContent = txt;
+  if (!siente && !dedo) return;                      // el juego espera a que haya algo con lo que jugar
+  const [x, y] = q || [0, 0], a = $('bandeja'), v = $('aro'), z = $('vaso');
+  if (a) a.firstChild.style.transform = `translate(${x * 170}%, ${y * 170}%)`; if (v) v.style.transform = `rotate(${x * 85}deg)`; if (z) z.style.transform = `translate(${(Math.random() - 0.5) * Math.min(40, e * 2)}px, ${(Math.random() - 0.5) * Math.min(60, e * 3)}px)`;
+  if (canal.bufferedAmount < 4000) mandar({ t: 'g', r: hecho.r, x: corta(x), y: corta(y), v: corta(x), e: corta(e) });
+}, 33);
+addEventListener('resize', () => { if (hecho && hecho.m === 'dibuja') setTimeout(() => $('lienzo') && lienzo(), 60); });
 
 let vela = null; async function despierto() { try { vela = await navigator.wakeLock.request('screen'); } catch { /* este móvil no deja: se apagará como siempre */ } }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { soltarTodo(); return; } despierto(); if (!canal || canal.readyState !== 'open') { fallos = 0; conectar(); } });
