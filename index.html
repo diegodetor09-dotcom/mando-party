@@ -22,8 +22,11 @@
   #aro { width: min(74vmin, 54vh); aspect-ratio: 1; border-radius: 50%; border: 26px solid #1a0d26; background: linear-gradient(#1a0d26, #1a0d26) center / 100% 20% no-repeat, linear-gradient(#1a0d26, #1a0d26) center bottom / 20% 50% no-repeat; box-shadow: inset 0 0 0 5px var(--c), 0 0 0 5px var(--c); }
   #vaso { font-size: min(46vmin, 32vh); line-height: 1; }
   #lienzo { background: #fff; border: 5px solid #1a0d26; border-radius: 16px; touch-action: none; }
+  #pantalla { touch-action: none; border-radius: 16px; background: #1a0d26; } #camara { position: absolute; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; }
   #pista { font-size: 16px; font-weight: 600; opacity: .85; text-align: center; margin: 0; min-height: 1.3em; }
   #zona.modo .fila button { padding: 6px; } #zona.modo .fila button:nth-last-child(n+3), #zona.modo .fila button:nth-last-child(n+3) ~ button { font-size: 16px; }
+  /* Cuatro respuestas, de dos en dos: en una sola fila las palabras se partían por la mitad. */
+  @media (orientation: portrait) { #zona.modo .fila:has(button:nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; } }
   @media (orientation: landscape) { #zona.modo { flex-direction: row; } #zona.modo .fila { flex-direction: column; width: 24%; height: 100%; } #zona.modo .fila button { max-height: 120px; } #campo { height: 100%; } #bandeja, #aro { width: auto; height: min(56vh, 40vw); } #pista { width: 22%; } }
   .aviso { place-self: center; text-align: center; font-size: 24px; padding: 20px; }
 </style></head><body>
@@ -78,19 +81,21 @@ function otraVez() {
 
 function quien() { yo = null; hecho = null; $('nombre').textContent = 'Mando'; $('cambiar').hidden = true; document.body.style.setProperty('--c', '#7a4bd1'); vista = null; texto.innerHTML = '<h1>¿Quién eres?</h1>'; zona.className = '';
   zona.style.gridTemplateColumns = '1fr 1fr'; zona.replaceChildren(...nombres.map((n, p) => { const b = document.createElement('button'); b.textContent = n; b.style.background = colores[p]; b.onclick = () => { soy(p); despierto(); }; return b; })); }
-function soy(p) { yo = p; try { sessionStorage.setItem('yo', p); } catch { /* sin memoria */ } $('nombre').textContent = nombres[p]; $('cambiar').hidden = false; document.body.style.setProperty('--c', colores[p]); aviso('¡Listo!'); mandar({ t: 'soy', p, v: 2 }); }
+function soy(p) { yo = p; try { sessionStorage.setItem('yo', p); } catch { /* sin memoria */ } $('nombre').textContent = nombres[p]; $('cambiar').hidden = false; document.body.style.setProperty('--c', colores[p]); aviso('¡Listo!'); mandar({ t: 'soy', p, v: 3 }); }
 $('cambiar').onclick = quien;
 
 function recibir(o) {
   if (o.t === 'hola') { nombres = o.nombres; colores = o.colores; if (yo === null) quien(); else soy(yo); }
   else if (o.t === 'v' && yo !== null) pintar(o);
-  else if (o.t === 'centro') cero = null;
+  else if (o.t === 'centro') { cero = null; if (hecho && hecho.L) { mira = null; vuelta0 = null; } }
+  else if (o.t === 'x' && hecho && hecho.L && o.r === hecho.r) { Object.assign(hecho.x, o.x); }
+  else if (o.t === 'son') pita(o);
   else if (o.t === 'zum' && navigator.vibrate) navigator.vibrate(Math.min(400, o.ms | 0));
 }
 function pintar(o) {
   const mismos = vista && vista.m === o.m && vista.l.length === o.l.length && o.l.length, iguales = mismos && vista.l.join('|') === o.l.join('|'); vista = o;
   texto.replaceChildren(); if (o.h) { const h = document.createElement('h1'); h.textContent = o.h; texto.append(h); } if (o.d) { const p = document.createElement('p'); p.textContent = o.d; texto.append(p); }
-  if (MODOS.includes(o.m)) { modo(o); return; } hecho = null;
+  if (MODOS.includes(o.m)) { modo(o); return; } if (hecho && hecho.L) document.body.style.background = ''; hecho = null; soltarSentidos();
   // Si los botones son los mismos no se vuelven a crear: se perdería el toque a medias o se soltaría lo que esté apretado.
   if (iguales) return;
   if (mismos && o.m === 'mini') { [...zona.children].forEach((b, i) => { b.textContent = o.l[i]; }); return; }
@@ -117,24 +122,25 @@ addEventListener('pointerup', suelta); addEventListener('pointercancel', suelta)
 function soltarTodo() { for (const d of dedos.values()) { d.b.classList.remove('on'); mandar({ t: 'u', i: d.i }); } dedos.clear(); }
 // En los menús cuenta el toque completo (así se puede deslizar la lista) y, recién salida la pregunta, medio segundo de calma:
 // quien venía tocando «Seguir» deprisa contestaría sin haberla leído.
-zona.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b || !vista || vista.m === 'mini') return; if (vista.s) permiso(); if (vista.l.length > 1 && !MODOS.includes(vista.m) && performance.now() - cuando < 500) return; toca(b, +b.dataset.i); setTimeout(() => b.classList.remove('on'), 150); });
+zona.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b || !vista || vista.m === 'mini') return; sonido(); if (vista.s) permiso(vista.s); if (vista.l.length > 1 && !MODOS.includes(vista.m) && performance.now() - cuando < 500) return; toca(b, +b.dataset.i); setTimeout(() => b.classList.remove('on'), 150); });
 addEventListener('contextmenu', e => e.preventDefault());
 
 // ---------------------------------------------------------------- inclinar, girar, agitar y dibujar
 // El movimiento no sale de aquí más que hacia el juego, y solo mientras se juega un minijuego que lo usa.
 // Si el móvil no tiene sensores o no se da permiso, se hace lo mismo con el dedo: nadie se queda sin jugar.
-const MODOS = ['inclina', 'volante', 'agita', 'dibuja'], corta = v => Math.round(v * 1000) / 1000, tope = v => Math.max(-1, Math.min(1, v));
+const MODOS = ['inclina', 'volante', 'agita', 'dibuja', 'lienzo'], corta = v => Math.round(v * 1000) / 1000, tope = v => Math.max(-1, Math.min(1, v));
 const PISTA = { inclina: 'Sujétalo como una bandeja', volante: 'Cógelo con las dos manos, como un volante', agita: 'Sujétalo fuerte y agítalo' }, DEDO = { inclina: 'o mueve el dedo por la bandeja', volante: 'o arrastra el dedo a los lados', agita: 'o frota la pantalla con el dedo' };
 let hecho = null, cero = null, arriba = null, visto = 0, fuerza = 0, muestras = 0, media = null, dedo = null, roce = 0, dado = false;
-function permiso() {   // iPhone lo pregunta una vez, y solo si se pide al tocar un botón
+function permiso(cual) {   // iPhone lo pregunta una vez, y solo si se pide al tocar un botón
+  if (cual === 'mic') { abrirMicro(); return; } if (cual === 'cam') { abrirCamara(); return; }
   if (dado) return; const pide = [window.DeviceOrientationEvent, window.DeviceMotionEvent].filter(C => C && C.requestPermission).map(C => C.requestPermission());
   if (!pide.length) { dado = true; return; } Promise.all(pide).then(r => { dado = r.every(x => x === 'granted'); }).catch(() => {});
 }
 // Hacia dónde queda «arriba» visto desde el móvil. Con esto no importa cómo esté girado ni si es Android o iPhone.
-addEventListener('deviceorientation', e => { if (e.beta === null || e.gamma === null) return; const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180; arriba = [-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)]; visto = performance.now(); });
+addEventListener('deviceorientation', e => { if (e.beta === null || e.gamma === null) return; const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180; arriba = [-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)]; visto = performance.now(); if (hecho && hecho.L) apuntar(e.alpha || 0, e.beta, e.gamma); });
 addEventListener('devicemotion', e => {
   let a = e.acceleration; if (!a || a.x === null) { const c = e.accelerationIncludingGravity; if (!c || c.x === null) return; media = media ? { x: media.x * 0.9 + c.x * 0.1, y: media.y * 0.9 + c.y * 0.1, z: media.z * 0.9 + c.z * 0.1 } : { x: c.x, y: c.y, z: c.z }; a = { x: c.x - media.x, y: c.y - media.y, z: c.z - media.z }; }
-  fuerza += Math.hypot(a.x, a.y, a.z); muestras++; if (hecho && hecho.m === 'agita') visto = performance.now();
+  fuerza += Math.hypot(a.x, a.y, a.z); muestras++; if (hecho && hecho.L) sacudida(Math.hypot(a.x, a.y, a.z), e); if (hecho && hecho.m === 'agita') visto = performance.now();
 });
 const giro = () => ((screen.orientation ? screen.orientation.angle : window.orientation || 0) * Math.PI) / 180;
 function postura(m) {
@@ -146,8 +152,9 @@ function postura(m) {
 function modo(o) {
   const clave = o.m + o.x.r + o.l.join('|'); if (hecho && hecho.clave === clave) return;
   const antes = hecho; soltarTodo(); hecho = { clave, m: o.m, r: o.x.r, trazos: antes && antes.r === o.x.r ? antes.trazos : [] }; if (!antes || antes.r !== o.x.r) { cero = null; dedo = null; }
-  zona.className = 'modo'; zona.style.gridTemplateColumns = ''; const campo = document.createElement('div'); campo.id = 'campo';
+  soltarSentidos(o); zona.className = 'modo'; zona.style.gridTemplateColumns = ''; const campo = document.createElement('div'); campo.id = 'campo';
   const fila = document.createElement('div'); fila.className = 'fila'; const boton = (t, fn, i) => { const b = document.createElement('button'); b.textContent = t; if (fn) b.onclick = fn; else b.dataset.i = i; fila.append(b); return b; };
+  if (o.m === 'lienzo') { montarLienzo(o, campo, fila, boton); return; }
   if (o.m === 'dibuja') { campo.innerHTML = '<canvas id="lienzo"></canvas>'; boton('🧽 Borrar', () => { hecho.trazos = []; mandar({ t: 'borra', r: hecho.r }); repintar(); }); o.l.forEach((t, i) => boton(t, null, i)); zona.replaceChildren(campo, fila); lienzo(); return; }
   campo.innerHTML = o.m === 'inclina' ? '<div id="bandeja"><i></i></div>' : o.m === 'volante' ? '<div id="aro"></div>' : '<div id="vaso">🍹</div>';
   const pista = document.createElement('p'); pista.id = 'pista'; boton(o.m === 'agita' ? '📳 Usar el movimiento' : '🎯 Centrar', () => { permiso(); cero = null; dedo = null; }); zona.replaceChildren(campo, pista, fila);
@@ -163,7 +170,7 @@ function repintar() {
 const punto = (e, el) => { const r = el.getBoundingClientRect(), b = el.clientLeft || 0; return [Math.max(0, Math.min(1, (e.clientX - r.left - b) / (r.width - 2 * b))), Math.max(0, Math.min(1, (e.clientY - r.top - b) / (r.height - 2 * b)))].map(corta); };
 let trazo = null;   // { id: el dedo, n: qué trazo, cola: lo que falta por mandar }
 zona.addEventListener('pointerdown', e => {
-  if (!hecho || !e.target.closest('#campo')) return; e.preventDefault();
+  if (!hecho || hecho.L || !e.target.closest('#campo')) return; e.preventDefault();
   if (hecho.m === 'dibuja') { const c = e.target.closest('#lienzo'); if (!c || trazo || hecho.trazos.length > 250) return; const q = punto(e, c); trazo = { id: e.pointerId, n: hecho.trazos.push([...q]) - 1, de: hecho, cola: [...q] }; repintar(); return; }
   dedo = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0, ux: e.clientX, uy: e.clientY };
 });
@@ -175,6 +182,7 @@ const alzar = e => { if (trazo && trazo.id === e.pointerId) { vaciar(); trazo = 
 function vaciar() { if (!trazo) return; if (trazo.de !== hecho) { trazo = null; return; } while (trazo.cola.length) mandar({ t: 's', r: hecho.r, n: trazo.n, q: trazo.cola.splice(0, 200) }); }
 setInterval(() => {   // 30 veces por segundo; si la conexión va cargada se salta uno, que el siguiente ya trae lo último
   if (!hecho || !vista || document.hidden || !canal || canal.readyState !== 'open') { fuerza = muestras = roce = 0; return; }
+  if (hecho.L) { enviarLienzo(); return; }
   if (hecho.m === 'dibuja') { vaciar(); return; }
   const siente = performance.now() - visto < 700, q = dedo && dedo.id !== null ? [dedo.x, dedo.y] : siente && hecho.m !== 'agita' ? postura(hecho.m) : dedo ? [0, 0] : null;
   const e = Math.max(muestras ? fuerza / muestras : 0, roce / innerWidth * 90); fuerza = muestras = roce = 0;
@@ -184,7 +192,142 @@ setInterval(() => {   // 30 veces por segundo; si la conexión va cargada se sal
   if (a) a.firstChild.style.transform = `translate(${x * 170}%, ${y * 170}%)`; if (v) v.style.transform = `rotate(${x * 85}deg)`; if (z) z.style.transform = `translate(${(Math.random() - 0.5) * Math.min(40, e * 2)}px, ${(Math.random() - 0.5) * Math.min(60, e * 3)}px)`;
   if (canal.bufferedAmount < 4000) mandar({ t: 'g', r: hecho.r, x: corta(x), y: corta(y), v: corta(x), e: corta(e) });
 }, 33);
-addEventListener('resize', () => { if (hecho && hecho.m === 'dibuja') setTimeout(() => $('lienzo') && lienzo(), 60); });
+addEventListener('resize', () => { if (hecho && hecho.L) setTimeout(medirLienzo, 60); if (hecho && hecho.m === 'dibuja') setTimeout(() => $('lienzo') && lienzo(), 60); });
+
+// ---------------------------------------------------------------- LIENZO: una pantalla que dibuja lo que le manda el juego
+// POR QUÉ genérica: el juego dice qué pintar (hecho.x.d, una lista corta de figuras) y qué sentido escuchar (hecho.x.s: 'mov', 'mic', 'cam' o nada).
+// Un minijuego nuevo no obliga a cambiar esta página. El sonido y la imagen se miden AQUÍ: al juego solo le llegan números (volumen, nota, color).
+let mira = null, vuelta0 = null, ultimoRumbo = 0, vueltas = 0, rumboFino = 0, alto = 0, rapidez = 0, ancla = null, dibujar = 0;
+const G0 = () => ({ n: 0, f: 0, k: 0, d: 0, j: 0, ta: 0, tp: [0, 0], dn: 0, dr: [0, 0, 1], gi: 0, pa: 0 }); let cu = G0();
+const gr = 180 / Math.PI, dif = (a, b) => { let d = a - b; while (d > 180) d -= 360; while (d < -180) d += 360; return d; };
+/** Adónde apunta el móvil: con el borde de arriba si se coge como un mando a distancia, con la espalda si se sujeta de pie, como para hacer una foto. */
+function apuntar(al, be, ga) {
+  const a = al / gr, b = be / gr, g = ga / gr, sa = Math.sin(a), ca = Math.cos(a), sb = Math.sin(b), cb = Math.cos(b), sg = Math.sin(g), cg = Math.cos(g);
+  ancla ??= hecho.x.pie || Math.abs(sb) > 0.8 ? 'espalda' : 'borde';
+  const v = ancla === 'borde' ? [-sa * cb, ca * cb, sb] : [-(ca * sg + sa * sb * cg), -(sa * sg - ca * sb * cg), -cb * cg];
+  const rumbo = Math.atan2(v[0], v[1]) * gr; alto = Math.asin(tope(v[2])) * gr;
+  if (vuelta0 === null) { vuelta0 = 0; vueltas = 0; ultimoRumbo = rumbo; } vueltas += dif(rumbo, ultimoRumbo); ultimoRumbo = rumbo; mira ??= { a: vueltas, h: alto };
+}
+// Golpes: cuenta en cuanto empieza el movimiento (n) y, un instante después, cuando ya se sabe con qué fuerza y hacia dónde ha sido (k, f, d).
+let golpe = null, calma = 0, aire = 0, historia = [];
+function sacudida(a, e) {
+  const t = performance.now(), c = e.accelerationIncludingGravity, w = e.rotationRate; if (w && w.alpha !== null) rapidez += (Math.min(1500, Math.hypot(w.alpha || 0, w.beta || 0, w.gamma || 0)) - rapidez) * 0.35;
+  historia.push([t, vueltas, alto]); while (historia.length > 40) historia.shift(); const u = hecho.x.u || 12, re = hecho.x.re || 320;
+  if (golpe) { golpe.f = Math.max(golpe.f, a); if (!golpe.k && t - golpe.t > 170) { golpe.k = true; const h = historia.find(q => q[0] >= golpe.t - 110) || historia[0], x = vueltas - h[1], y = alto - h[2]; cu.f = golpe.f; cu.d = Math.abs(x) > Math.abs(y) ? (x < 0 ? 0 : 1) : y > 0 ? 2 : 3; cu.k++; } if (a < u * 0.55) calma++; else calma = 0; if (golpe.k && t - golpe.t > re && calma > 2) golpe = null; }
+  else if (a > u) { golpe = { t, f: a, k: false }; calma = 0; cu.n++; cu.f = a; enviarLienzo(); }
+  if (c && c.x !== null) { const s = Math.hypot(c.x, c.y, c.z); if (s < 4.2) { aire += e.interval > 1 ? e.interval : 16; if (aire > 95 && aire < 5000) { cu.j++; aire = 9000; } } else aire = 0; }
+}
+// Micrófono: se mide el volumen, si es un soplido o una voz, y la nota. No se graba ni se manda sonido a ninguna parte.
+let mic = null, abriendo = '';
+async function abrirMicro() {
+  if (mic || abriendo) return; abriendo = 'mic';
+  try { sesion('play-and-record'); const f = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); sonido(); const an = audio.createAnalyser(); an.fftSize = 2048; const src = audio.createMediaStreamSource(f); src.connect(an); mic = { f, an, src, b: new Float32Array(2048), suelo: null, l: 0, so: 0, to: 0, db: -90, antes: -90, clap: 0, m: 0 }; }
+  catch { mic = null; } abriendo = '';
+}
+function oirMicro() {
+  const { an, b } = mic, sr = audio.sampleRate; an.getFloatTimeDomainData(b); let e = 0, pico = 0; for (const v of b) { e += v * v; if (v > pico) pico = v; else if (-v > pico) pico = -v; }
+  const db = 20 * Math.log10(Math.sqrt(e / b.length) + 1e-6); mic.m++; if (db < -90) return;   // recién abierto da ceros: tomarlo por el silencio de la habitación hacía que todo sonara a tope
+  mic.suelo = Math.max(-72, mic.suelo === null ? db : db < mic.suelo ? mic.suelo + (db - mic.suelo) * 0.3 : Math.min(-38, mic.suelo + (db < mic.suelo + 14 ? 0.12 : 0.02)));
+  const s = Math.max(0, Math.min(1, (db - mic.suelo - 7) / 38)); let nota = 0, claro = 0;
+  if (s > 0.1) { const N = 1024, min = Math.floor(sr / 900), max = Math.min(1000, Math.floor(sr / 80)), c = new Float32Array(max + 2); let mejor = 0;
+    for (let l = min; l <= max; l++) { let x = 0, q = 0; for (let i = 0; i < N; i += 2) { x += b[i] * b[i + l]; q += b[i] * b[i] + b[i + l] * b[i + l]; } c[l] = q ? 2 * x / q : 0; if (c[l] > mejor) mejor = c[l]; }
+    let l = min; if (mejor > 0.5) { while (l < max && c[l] > 0.5 * mejor) l++; while (l < max && !(c[l] > mejor * 0.88 && c[l] >= c[l - 1] && c[l] >= c[l + 1])) l++; if (l < max) { const y0 = c[l - 1], y1 = c[l], y2 = c[l + 1], d = y0 - 2 * y1 + y2, t = l + (d ? 0.5 * (y0 - y2) / d : 0); claro = y1; if (claro > 0.72) nota = 69 + 12 * Math.log2(sr / t / 440); } } }
+  mic.l += (s - mic.l) * 0.6; mic.so += (s * (1 - Math.max(0, Math.min(1, (claro - 0.75) / 0.17))) - mic.so) * 0.5; mic.to = nota; mic.db = db;
+  if (pico > 0.05 && db - mic.antes > 9 && s > 0.25 && performance.now() - mic.clap > 170) { mic.clap = performance.now(); cu.pa++; } mic.antes = mic.antes * 0.5 + db * 0.5;
+}
+// Cámara: se mira solo el color y la luz del centro. La imagen no sale del móvil.
+let cam = null; const mini = document.createElement('canvas'); mini.width = mini.height = 24;
+async function abrirCamara() {
+  if (cam || abriendo) return; abriendo = 'cam';
+  try { const f = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 320 } } }); const v = document.createElement('video'); v.id = 'camara'; v.muted = true; v.setAttribute('playsinline', ''); v.srcObject = f; document.body.append(v); await v.play(); cam = { f, v, c: [0, 0, 0], lu: 1 }; }
+  catch { cam = null; } abriendo = '';
+}
+function mirarCamara() {
+  const v = cam.v, g = mini.getContext('2d', { willReadFrequently: true }), w = v.videoWidth, h = v.videoHeight; if (!w) return; const media = (l, x) => { g.drawImage(v, (w - l) / 2, (h - l) / 2, l, l, 0, 0, 24, 24); const d = g.getImageData(0, 0, 24, 24).data; let r = 0, q = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; q += d[i + 1]; b += d[i + 2]; } return [r, q, b].map(z => z / 576 / 255); };
+  const t = media(Math.min(w, h)); cam.lu = 0.3 * t[0] + 0.59 * t[1] + 0.11 * t[2]; const [r, q, b] = media(Math.min(w, h) * 0.22), M = Math.max(r, q, b), m = Math.min(r, q, b), D = M - m; let H = 0; if (D) H = M === r ? ((q - b) / D + 6) % 6 : M === q ? (b - r) / D + 2 : (r - q) / D + 4; cam.c = [Math.round(H * 60), M ? D / M : 0, M];
+}
+let foco = false; function linterna(si) { if (foco === si) return; foco = si; const t = cam && cam.f.getVideoTracks()[0]; if (t && t.applyConstraints) t.applyConstraints({ advanced: [{ torch: si }] }).catch(() => {}); }
+/** Al cambiar de juego se sueltan el micrófono y la cámara (el iPhone baja el volumen mientras el micrófono está abierto). */
+let tregua = 0; function soltarSentidos(o) { clearTimeout(tregua); linterna(false); if (o && o.x && o.x.s) return soltarYa(o.x.s); tregua = setTimeout(soltarYa, 7000); }   // con margen: entre el «¡Listo!» y el juego hay un par de pantallas, y volver a abrirlo podría preguntar otra vez
+function soltarYa(s) { if (mic && s !== 'mic') { mic.f.getTracks().forEach(t => t.stop()); mic.src.disconnect(); mic = null; sesion('playback'); } if (cam && s !== 'cam') { linterna(false); cam.f.getTracks().forEach(t => t.stop()); cam.v.remove(); cam = null; } }
+// Sonido propio del móvil. El contexto se abre con un toque (si no, el iPhone se queda mudo) y «playback» hace que suene aunque esté en silencio.
+let audio = null; const sesion = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch { /* no lo tiene */ } };
+function sonido() { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; if (!audio) { sesion('playback'); audio = new A(); } if (audio.state !== 'running') audio.resume(); }
+function pita(o) {
+  if (!audio) return; let t = audio.currentTime + 0.01; for (const [f, ms] of o.l || [[o.f, o.ms]]) { if (f) { const g = audio.createGain(), q = audio.createOscillator(); q.type = o.w || 'triangle'; q.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.v ?? 0.5, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + ms / 1000); q.connect(g).connect(audio.destination); q.start(t); q.stop(t + ms / 1000 + 0.02); } t += ms / 1000; }
+}
+
+// Dedos en el lienzo, siempre de 0 a 1.
+const T = new Map(); let toque = 0;
+function montarLienzo(o, campo, fila, boton) {
+  const antes = hecho; hecho = { ...antes, L: true, x: JSON.parse(JSON.stringify(o.x)), nuevo: true }; mira = null; ancla = null; if (!montarLienzo.r || montarLienzo.r !== o.x.r) { cu = G0(); vuelta0 = null; golpe = null; } montarLienzo.r = o.x.r; T.clear(); hecho.raspa = null;
+  if (o.x.s === 'mic') abrirMicro(); if (o.x.s === 'cam') abrirCamara();
+  campo.innerHTML = '<canvas id="pantalla"></canvas>'; const pista = document.createElement('p'); pista.id = 'pista'; o.l.forEach((t, i) => boton(t, null, i)); if (o.x.s === 'mov' && !o.l.length && !o.x.sinCentro) boton('🎯 Centrar', () => { permiso(); mira = null; cero = null; });
+  if (o.x.s && o.l.length === 0 && o.x.s !== 'mov') boton(o.x.s === 'mic' ? '🎤 Usar el micrófono' : '📷 Usar la cámara', () => { sonido(); permiso(o.x.s); }).id = 'pedir';
+  zona.replaceChildren(campo, pista, fila); medirLienzo();
+}
+function medirLienzo() { const c = $('pantalla'), k = $('campo'); if (!c || !k) return; const lado = Math.floor(Math.min(k.clientWidth, k.clientHeight)) - 4, d = Math.min(3, devicePixelRatio || 1); if (lado < 40) return; c.style.width = c.style.height = lado + 'px'; c.width = c.height = Math.round(lado * d); if (hecho) hecho.raspa = null; pinta(); }
+const enL = e => { const r = $('pantalla').getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map(corta); };
+zona.addEventListener('pointerdown', e => { if (!hecho || !hecho.L || !e.target.closest('#campo')) return; e.preventDefault(); sonido(); const q = enL(e); T.set(e.pointerId, { q, de: q, t: performance.now(), ux: q, dx: 0, dy: 0, ds: 0 }); toque = performance.now(); raspar(q, q); });
+addEventListener('pointermove', e => {
+  const d = T.get(e.pointerId); if (!d || !hecho || !hecho.L || !$('pantalla')) return; const q = enL(e), dx = q[0] - d.q[0], dy = q[1] - d.q[1]; roce += Math.hypot(dx, dy) * innerWidth;
+  const r0 = Math.hypot(d.q[0] - 0.5, d.q[1] - 0.5), r1 = Math.hypot(q[0] - 0.5, q[1] - 0.5); if (r0 > 0.08 && r1 > 0.08) { let a = Math.atan2(q[1] - 0.5, q[0] - 0.5) - Math.atan2(d.q[1] - 0.5, d.q[0] - 0.5); if (a > Math.PI) a -= 2 * Math.PI; if (a < -Math.PI) a += 2 * Math.PI; cu.gi += a; clic(); }
+  raspar(d.q, q); d.dx += dx; d.dy += dy; d.q = q; d.ds += Math.hypot(dx, dy);
+});
+const suelto = e => { const d = T.get(e.pointerId); if (!d) return; T.delete(e.pointerId); if (!hecho || !hecho.L) return; const ms = performance.now() - d.t; if (d.ds < 0.05 && ms < 400) { cu.ta++; cu.tp = d.q; } else if (e.type === 'pointerup') { cu.dn++; cu.dr = [corta(d.q[0] - d.de[0]), corta(d.q[1] - d.de[1]), Math.round(ms)];
+  if (hecho.x.s === 'mov' && performance.now() - visto > 700 && d.ds > 0.12) { cu.n++; cu.k++; cu.f = Math.min(45, d.ds / ms * 9000); cu.d = Math.abs(d.dx) > Math.abs(d.dy) ? (d.dx < 0 ? 0 : 1) : d.dy < 0 ? 2 : 3; } } enviarLienzo(); };
+addEventListener('pointerup', suelto); addEventListener('pointercancel', suelto);
+/** La rueda de la caja: un clic por número, y uno más hondo en el bueno. Se hace aquí para que suene justo cuando pasa. */
+function clic() { const d = hecho.x.dial; if (!d) return; const n = ((Math.round(-cu.gi / (2 * Math.PI) * d[0]) % d[0]) + d[0]) % d[0]; if (n === hecho.num) return; hecho.num = n; if (n === d[1]) { pita({ l: [[150, 130]], w: 'sine', v: 1 }); if (navigator.vibrate) navigator.vibrate(25); } else pita({ f: 1500, ms: 22, v: 0.2, w: 'square' }); }
+/** El rasca: lo que se ha destapado y cuánto. */
+function raspar(a, b) {
+  if (!hecho.x.rasca) return; const c = $('pantalla'), w = c.width; if (!hecho.raspa) { hecho.raspa = document.createElement('canvas'); hecho.raspa.width = hecho.raspa.height = w; const g = hecho.raspa.getContext('2d'); g.fillStyle = '#b9a7d6'; g.fillRect(0, 0, w, w); g.fillStyle = '#a893ca'; for (let i = 0; i < 60; i++) g.fillRect((i * 37 % 60) / 60 * w, (i * 23 % 60) / 60 * w, w / 30, w / 90); hecho.celdas = new Set(); }
+  const g = hecho.raspa.getContext('2d'); g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round'; g.lineWidth = w * 0.11; g.beginPath(); g.moveTo(a[0] * w, a[1] * w); g.lineTo(b[0] * w + 0.1, b[1] * w); g.stroke(); g.globalCompositeOperation = 'source-over';
+  for (let k = 0; k <= 6; k++) { const x = a[0] + (b[0] - a[0]) * k / 6, y = a[1] + (b[1] - a[1]) * k / 6; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const u = Math.floor(x * 20) + i, v = Math.floor(y * 20) + j; if (u >= 0 && v >= 0 && u < 20 && v < 20) hecho.celdas.add(u * 20 + v); } }
+}
+let bip = 0;
+function detector(l) { const d = [...T.values()][0]; if (!d) return 0; const m = Math.min(...l.map(q => Math.hypot(q[0] - d.q[0], q[1] - d.q[1]))), c = Math.max(0, 1 - m / 0.45), t = performance.now(); if (c > 0 && t - bip > 620 - c * 540) { bip = t; pita({ f: 320 + c * c * 900, ms: 50, v: 0.4 }); } return c; }
+
+/** Lo que nota el móvil, junto. Sin sensores o sin permiso, lo mismo con el dedo. */
+function sentir() {
+  const s = hecho.x.s, t = performance.now(), d = [...T.values()][0], o = { ...cu };
+  if (s === 'mov') { const si = t - visto < 700; if (!si && !toque) return null; const p = si ? postura(hecho.x.volante ? 'volante' : 'inclina') || [0, 0] : d ? [tope((d.q[0] - d.de[0]) / 0.32), tope((d.q[1] - d.de[1]) / 0.32)] : [0, 0];
+    if (si && hecho.x.apunta) { mira ??= { a: vueltas, h: alto }; Object.assign(o, { x: tope((vueltas - mira.a) / 24), y: tope(-(alto - mira.h) / 17) }); } else if (!si && hecho.x.apunta) { const m = sentir.m ??= [0, 0]; if (d) { m[0] = tope(m[0] + (d.q[0] - d.ux[0]) * 2.6); m[1] = tope(m[1] + (d.q[1] - d.ux[1]) * 2.6); d.ux = d.q; } o.x = m[0]; o.y = m[1]; } else { o.x = p[0]; o.y = p[1]; }
+    if (!si) { const v = sentir.g ??= [0, 0]; if (d) { v[0] += (d.q[0] - (d.uy ?? d.de)[0]) * 200; v[1] += (d.q[1] - (d.uy ?? d.de)[1]) * -90; d.uy = d.q; } vueltas = v[0]; alto = v[1]; const a = d ? Math.atan2(d.q[0] - 0.5, 0.5 - d.q[1]) : 0, r = d ? Math.min(1, Math.hypot(d.q[0] - 0.5, d.q[1] - 0.5) * 2.4) : 0; arriba = [-Math.sin(a) * r, Math.cos(a) * r, Math.sqrt(Math.max(0, 1 - r * r))]; rapidez = roce * 2; o.j = cu.ta; }
+    o.u = arriba.map(corta); o.a = Math.round(vueltas * 10) / 10; o.h = Math.round(alto * 10) / 10; o.w = Math.round(rapidez); o.e = Math.max(muestras ? fuerza / muestras : 0, si ? 0 : roce / innerWidth * 90); rapidez *= 0.93; }
+  else if (s === 'mic') { if (mic) { oirMicro(); Object.assign(o, { l: mic.l, so: mic.so, to: mic.to, db: mic.db }); } if (!mic || d) { if (!mic && !toque) return null; if (!mic) { sentir.p = Math.max(0, Math.min(1, (sentir.p || 0) + (d ? 0.05 : -0.12))); Object.assign(o, { l: sentir.p, so: sentir.p, to: d ? 70 - d.q[1] * 20 : 0, db: -60 + sentir.p * 45, pa: cu.ta }); } } }
+  else if (s === 'cam') { if (cam) { mirarCamara(); Object.assign(o, { c: cam.c, lu: cam.lu }); } else { if (!toque) return null; o.c = d ? [Math.round(d.q[0] * 359), 1 - d.q[1] * 0.5, 0.9] : sentir.c || [0, 0, 1]; sentir.c = o.c; o.lu = d ? 0 : 1; } }
+  o.T = [...T.values()].slice(0, 5).map(x => x.q); if (hecho.celdas) o.ra = hecho.celdas.size / 400; if (hecho.x.dial) o.num = hecho.num || 0; if (hecho.x.detector) o.ce = detector(hecho.x.detector); return o;
+}
+let tarde = 0;
+function enviarLienzo() {
+  if (!hecho || !hecho.L) return; const o = sentir(); fuerza = muestras = roce = 0; const p = $('pista'), s = hecho.x.s, bien = s === 'mov' ? performance.now() - visto < 700 : s === 'mic' ? !!mic : s === 'cam' ? !!cam : true;
+  const txt = bien ? hecho.x.p || '' : s === 'mov' ? 'Toca «Centrar» para usar el movimiento, o juega con el dedo en el recuadro' : s === 'mic' ? 'Sin micrófono: mantén el dedo en el recuadro' : 'Sin cámara: toca el color en el recuadro'; if (p && p.textContent !== txt) p.textContent = txt; const b = $('pedir'); if (b) b.style.display = bien ? 'none' : '';
+  hecho.g = o; pinta(); if (!o || !canal || canal.readyState !== 'open' || canal.bufferedAmount > 6000) return; for (const k of ['x', 'y', 'e', 'f', 'gi', 'l', 'so', 'to', 'db', 'lu', 'ra', 'ce']) if (typeof o[k] === 'number') o[k] = corta(o[k]); mandar({ t: 'g', r: hecho.r, ...o, x: o.x || 0, y: o.y || 0, v: o.x || 0, e: o.e || 0 });
+}
+/** Pinta la lista del juego. Figuras: c círculo, o aro, r rectángulo, l línea, t texto. Con vida propia: mira, burbuja, nivel, video, ventana, icono, dial, rasca, luz. */
+function pinta() {
+  const c = $('pantalla'); if (!c || !hecho || !hecho.L) return; const g = c.getContext('2d'), w = c.width, G = hecho.g || {}, yo = getComputedStyle(document.body).getPropertyValue('--c'), col = x => (x === 'yo' ? yo : x || '#fff'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = col(hecho.x.fondo || '#1a0d26'); g.fillRect(0, 0, w, w); g.lineCap = g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle'; dibujar++;
+  const cir = (x, y, r, k, q) => { g.beginPath(); g.arc(x * w, y * w, Math.max(0.5, r * w), 0, 7); if (q) { g.strokeStyle = col(k); g.lineWidth = q * w; g.stroke(); } else { g.fillStyle = col(k); g.fill(); } }, letra = (t, x, y, s, k) => { g.font = `900 ${s * w}px system-ui, sans-serif`; g.fillStyle = col(k); g.fillText(t, x * w, y * w); };
+  for (const q of hecho.x.d || []) switch (q[0]) {
+    case 'c': cir(q[1], q[2], q[3], q[4]); break; case 'o': cir(q[1], q[2], q[3], q[4], q[5] || 0.012); break;
+    case 'r': g.fillStyle = col(q[5]); g.beginPath(); if (g.roundRect) g.roundRect(q[1] * w, q[2] * w, q[3] * w, q[4] * w, (q[6] || 0) * w); else g.rect(q[1] * w, q[2] * w, q[3] * w, q[4] * w); g.fill(); break;
+    case 'l': g.strokeStyle = col(q[2]); g.lineWidth = (q[3] || 0.02) * w; g.beginPath(); q[1].forEach((v, i) => { if (i % 2) return; if (i) g.lineTo(v * w, q[1][i + 1] * w); else g.moveTo(v * w, q[1][1] * w); }); g.stroke(); break;
+    case 't': letra(q[1], q[2], q[3], q[4], q[5]); break;
+    case 'mira': cir(0.5 + (G.x || 0) * 0.4, 0.5 + (G.y || 0) * 0.4, 0.07, 'yo', 0.02); cir(0.5 + (G.x || 0) * 0.4, 0.5 + (G.y || 0) * 0.4, 0.015, 'yo'); break;
+    case 'burbuja': cir(0.5 + (G.x || 0) * (q[1] || 0.4), 0.5 + (G.y || 0) * (q[1] || 0.4), q[2] || 0.07, q[3] || 'yo'); break;
+    case 'nivel': { const v = Math.max(0, Math.min(1, G[q[1] || 'l'] || 0)); g.fillStyle = '#ffffff22'; g.fillRect(0.42 * w, 0.1 * w, 0.16 * w, 0.8 * w); g.fillStyle = col(q[2] || 'yo'); g.fillRect(0.42 * w, (0.9 - 0.8 * v) * w, 0.16 * w, 0.8 * v * w); break; }
+    case 'icono': { const e = Math.min(1, (G.e || 0) / 18 + (G.l || 0)); g.save(); g.translate(w * 0.5 + (Math.random() - 0.5) * e * w * 0.12, w * (q[3] || 0.5) + (Math.random() - 0.5) * e * w * 0.12); if (q[4]) g.rotate((G.x || 0) * q[4]); g.font = `${(q[2] || 0.45) * w}px system-ui`; g.fillStyle = '#fff'; g.fillText(q[1], 0, 0); g.restore(); break; }
+    case 'video': { const v = cam && cam.v, l = v && Math.min(v.videoWidth, v.videoHeight); if (l) g.drawImage(v, (v.videoWidth - l) / 2, (v.videoHeight - l) / 2, l, l, 0, 0, w, w); else { for (let i = 0; i < 36; i++) { const k = g.createLinearGradient(0, 0, 0, w); k.addColorStop(0, `hsl(${i * 10} 90% 50%)`); k.addColorStop(1, `hsl(${i * 10} 40% 75%)`); g.fillStyle = k; g.fillRect(i / 36 * w, 0, w / 36 + 1, w); } } cir(0.5, 0.5, 0.11, '#fff', 0.012); if (G.c) { const [H, S, V] = G.c, L = V * (1 - S / 2), s = L && L < 1 ? (V - L) / Math.min(L, 1 - L) : 0; cir(0.5, 0.86, 0.09, `hsl(${H} ${s * 100}% ${L * 100}%)`); cir(0.5, 0.86, 0.09, '#fff', 0.01); } break; }
+    case 'ventana': { for (const [a, h, ico, tam] of q[1]) { const x = dif(a, vueltas) / 52, y = -(h - alto) / 52; if (Math.abs(x) < 0.75 && Math.abs(y) < 0.75) letra(ico, 0.5 + x, 0.5 + y, tam || 0.17); } for (let i = -6; i < 6; i++) { const x = dif(i * 30, vueltas) / 52; if (Math.abs(x) < 0.6) { g.fillStyle = '#ffffff18'; g.fillRect((0.5 + x) * w, 0, 0.005 * w, w); } } cir(0.5, 0.5, 0.11, 'yo', 0.014); const m = q[1].map(z => dif(z[0], vueltas)).sort((a, b) => Math.abs(a) - Math.abs(b))[0]; if (m !== undefined && Math.abs(m) > 26) letra(m > 0 ? '▶' : '◀', m > 0 ? 0.93 : 0.07, 0.5, 0.12, '#ffd23f'); break; }
+    case 'dial': { const n = q[1], a0 = cu.gi; cir(0.5, 0.5, 0.47, '#3a3444'); cir(0.5, 0.5, 0.47, 'yo', 0.02); g.save(); g.translate(w / 2, w / 2); g.rotate(a0); for (let i = 0; i < n; i++) { g.save(); g.rotate(i / n * 2 * Math.PI); g.fillStyle = '#fff'; g.fillRect(-0.004 * w, -0.45 * w, 0.008 * w, (i % 5 ? 0.03 : 0.055) * w); if (i % 5 === 0) { g.font = `800 ${0.06 * w}px system-ui`; g.fillText(i, 0, -0.35 * w); } g.restore(); } g.restore(); cir(0.5, 0.5, 0.2, '#1a0d26'); letra(hecho.num || 0, 0.5, 0.5, 0.17); letra('▼', 0.5, 0.045, 0.07, '#ffd23f'); break; }
+    case 'rasca': { g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); g.strokeStyle = '#2a1838'; g.lineWidth = w * 0.022; for (const t of q[1]) { g.beginPath(); g.moveTo(t[0] * w, t[1] * w); for (let i = 2; i < t.length; i += 2) g.lineTo(t[i] * w, t[i + 1] * w); g.stroke(); } if (!hecho.raspa) raspar([-9, -9], [-9, -9]); g.drawImage(hecho.raspa, 0, 0); break; }
+    case 'dedos': for (const d of T.values()) { cir(d.q[0], d.q[1], 0.09, '#ffffff', 0.012); if (q[1]) { g.strokeStyle = '#ffffff88'; g.lineWidth = w * 0.02; g.beginPath(); g.moveTo(d.de[0] * w, d.de[1] * w); g.lineTo(d.q[0] * w, d.q[1] * w); g.stroke(); } } break;
+    case 'cerca': { const v = G.ce || 0; for (let i = 0; i < 6; i++) { g.fillStyle = v * 6 > i ? ['#5ac8e8', '#6fcf5a', '#c8e04a', '#ffd23f', '#ff9a2a', '#ff4f4f'][i] : '#00000044'; g.fillRect((0.2 + i * 0.1) * w, 0.03 * w, 0.08 * w, 0.05 * w); } break; }
+    case 'luz': { const si = T.size > 0; linterna(si); g.fillStyle = si ? '#fffbe0' : '#0c0814'; g.fillRect(0, 0, w, w); letra(si ? '💡' : '🔦', 0.5, 0.5, 0.3); break; }
+  }
+  document.body.style.background = hecho.x.d && hecho.x.d.some(q => q[0] === 'luz') && T.size ? '#fffbe0' : '';
+}
 
 let vela = null; async function despierto() { try { vela = await navigator.wakeLock.request('screen'); } catch { /* este móvil no deja: se apagará como siempre */ } }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { soltarTodo(); return; } despierto(); if (!canal || canal.readyState !== 'open') { fallos = 0; conectar(); } });
