@@ -140,7 +140,7 @@ function permiso(cual) {   // iPhone lo pregunta una vez, y solo si se pide al t
 addEventListener('deviceorientation', e => { if (e.beta === null || e.gamma === null) return; const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180; arriba = [-Math.cos(b) * Math.sin(g), Math.sin(b), Math.cos(b) * Math.cos(g)]; visto = performance.now(); if (hecho && hecho.L) apuntar(e.alpha || 0, e.beta, e.gamma); });
 addEventListener('devicemotion', e => {
   let a = e.acceleration; if (!a || a.x === null) { const c = e.accelerationIncludingGravity; if (!c || c.x === null) return; media = media ? { x: media.x * 0.9 + c.x * 0.1, y: media.y * 0.9 + c.y * 0.1, z: media.z * 0.9 + c.z * 0.1 } : { x: c.x, y: c.y, z: c.z }; a = { x: c.x - media.x, y: c.y - media.y, z: c.z - media.z }; }
-  fuerza += Math.hypot(a.x, a.y, a.z); muestras++; if (hecho && hecho.L) sacudida(Math.hypot(a.x, a.y, a.z), e); if (hecho && hecho.m === 'agita') visto = performance.now();
+  fuerza += Math.hypot(a.x, a.y, a.z); muestras++; if (hecho && hecho.L) sacudida(Math.hypot(a.x, a.y, a.z), e, a); if (hecho && hecho.m === 'agita') visto = performance.now();
 });
 const giro = () => ((screen.orientation ? screen.orientation.angle : window.orientation || 0) * Math.PI) / 180;
 function postura(m) {
@@ -198,7 +198,7 @@ addEventListener('resize', () => { if (hecho && hecho.L) setTimeout(medirLienzo,
 // POR QUÉ genérica: el juego dice qué pintar (hecho.x.d, una lista corta de figuras) y qué sentido escuchar (hecho.x.s: 'mov', 'mic', 'cam' o nada).
 // Un minijuego nuevo no obliga a cambiar esta página. El sonido y la imagen se miden AQUÍ: al juego solo le llegan números (volumen, nota, color).
 let mira = null, vuelta0 = null, ultimoRumbo = 0, vueltas = 0, rumboFino = 0, alto = 0, rapidez = 0, ancla = null, dibujar = 0;
-const G0 = () => ({ n: 0, f: 0, k: 0, d: 0, j: 0, ta: 0, tp: [0, 0], dn: 0, dr: [0, 0, 1], gi: 0, pa: 0 }); let cu = G0();
+const G0 = () => ({ n: 0, f: 0, k: 0, d: 0, j: 0, ta: 0, tp: [0, 0], dn: 0, dr: [0, 0, 1], gi: 0, pa: 0, vs: 0 }); let cu = G0();
 const gr = 180 / Math.PI, dif = (a, b) => { let d = a - b; while (d > 180) d -= 360; while (d < -180) d += 360; return d; };
 /** Adónde apunta el móvil: con el borde de arriba si se coge como un mando a distancia, con la espalda si se sujeta de pie, como para hacer una foto. */
 function apuntar(al, be, ga) {
@@ -209,13 +209,21 @@ function apuntar(al, be, ga) {
   if (vuelta0 === null) { vuelta0 = 0; vueltas = 0; ultimoRumbo = rumbo; } vueltas += dif(rumbo, ultimoRumbo); ultimoRumbo = rumbo; mira ??= { a: vueltas, h: alto };
 }
 // Golpes: cuenta en cuanto empieza el movimiento (n) y, un instante después, cuando ya se sabe con qué fuerza y hacia dónde ha sido (k, f, d).
-let golpe = null, calma = 0, aire = 0, historia = [];
-function sacudida(a, e) {
+let golpe = null, calma = 0, aire = 0, historia = [], sube = 0, brinco = 0; const signo = v => (v > 0.12 ? 1 : v < -0.12 ? -1 : 0);
+/** A qué velocidad sube (+) o baja (−) el móvil, en m/s. POR QUÉ así: se compara la aceleración con la gravedad del mismo aviso, y como el iPhone da las dos con el signo cambiado, sale bien en los dos sin preguntar qué móvil es. */
+function altura(e, a) {
+  const c = e.accelerationIncludingGravity; if (!c || c.x === null) return; const g = [c.x - a.x, c.y - a.y, c.z - a.z], m = Math.hypot(...g); if (m < 5) return; const dt = Math.min(0.05, (e.interval > 1 ? e.interval : 16) / 1000);
+  sube = sube * Math.exp(-dt * 1.1) + (a.x * g[0] + a.y * g[1] + a.z * g[2]) / m * dt; if (sube > 1.15) salta();
+}
+/** Un salto, venga del impulso o de la caída libre, cuenta una vez: aterrizar no es otro. */
+function salta() { const t = performance.now(); if (t - brinco < 750) return; brinco = t; cu.j++; enviarLienzo(); }
+function sacudida(a, e, vec) {
+  altura(e, vec);
   const t = performance.now(), c = e.accelerationIncludingGravity, w = e.rotationRate; if (w && w.alpha !== null) rapidez += (Math.min(1500, Math.hypot(w.alpha || 0, w.beta || 0, w.gamma || 0)) - rapidez) * 0.35;
   historia.push([t, vueltas, alto]); while (historia.length > 40) historia.shift(); const u = hecho.x.u || 12, re = hecho.x.re || 320;
-  if (golpe) { golpe.f = Math.max(golpe.f, a); if (!golpe.k && t - golpe.t > 170) { golpe.k = true; const h = historia.find(q => q[0] >= golpe.t - 110) || historia[0], x = vueltas - h[1], y = alto - h[2]; cu.f = golpe.f; cu.d = Math.abs(x) > Math.abs(y) ? (x < 0 ? 0 : 1) : y > 0 ? 2 : 3; cu.k++; } if (a < u * 0.55) calma++; else calma = 0; if (golpe.k && t - golpe.t > re && calma > 2) golpe = null; }
-  else if (a > u) { golpe = { t, f: a, k: false }; calma = 0; cu.n++; cu.f = a; enviarLienzo(); }
-  if (c && c.x !== null) { const s = Math.hypot(c.x, c.y, c.z); if (s < 4.2) { aire += e.interval > 1 ? e.interval : 16; if (aire > 95 && aire < 5000) { cu.j++; aire = 9000; } } else aire = 0; }
+  if (golpe) { golpe.f = Math.max(golpe.f, a); if (Math.abs(sube) > Math.abs(golpe.v)) golpe.v = sube; if (!golpe.k && t - golpe.t > (hecho.x.es || 170)) { golpe.k = true; const h = historia.find(q => q[0] >= golpe.t - 110) || historia[0], x = vueltas - h[1], y = alto - h[2]; cu.f = golpe.f; cu.vs = signo(golpe.v); cu.d = Math.abs(x) > Math.abs(y) ? (x < 0 ? 0 : 1) : y > 0 ? 2 : 3; cu.k++; } if (a < u * 0.55) calma++; else calma = 0; if (golpe.k && t - golpe.t > re && calma > 2) golpe = null; }
+  else if (a > u) { golpe = { t, f: a, k: false, v: sube }; calma = 0; cu.n++; cu.f = a; cu.vs = signo(sube); enviarLienzo(); }
+  if (c && c.x !== null) { const s = Math.hypot(c.x, c.y, c.z); if (s < 4.2) { aire += e.interval > 1 ? e.interval : 16; if (aire > 95 && aire < 5000) { salta(); aire = 9000; } } else aire = 0; }
 }
 // Micrófono: se mide el volumen, si es un soplido o una voz, y la nota. No se graba ni se manda sonido a ninguna parte.
 let mic = null, abriendo = '';
@@ -233,7 +241,7 @@ function oirMicro() {
     for (let l = min; l <= max; l++) { let x = 0, q = 0; for (let i = 0; i < N; i += 2) { x += b[i] * b[i + l]; q += b[i] * b[i] + b[i + l] * b[i + l]; } c[l] = q ? 2 * x / q : 0; if (c[l] > mejor) mejor = c[l]; }
     let l = min; if (mejor > 0.5) { while (l < max && c[l] > 0.5 * mejor) l++; while (l < max && !(c[l] > mejor * 0.88 && c[l] >= c[l - 1] && c[l] >= c[l + 1])) l++; if (l < max) { const y0 = c[l - 1], y1 = c[l], y2 = c[l + 1], d = y0 - 2 * y1 + y2, t = l + (d ? 0.5 * (y0 - y2) / d : 0); claro = y1; if (claro > 0.72) nota = 69 + 12 * Math.log2(sr / t / 440); } } }
   mic.l += (s - mic.l) * 0.6; mic.so += (s * (1 - Math.max(0, Math.min(1, (claro - 0.75) / 0.17))) - mic.so) * 0.5; mic.to = nota; mic.db = db;
-  if (pico > 0.05 && db - mic.antes > 9 && s > 0.25 && performance.now() - mic.clap > 170) { mic.clap = performance.now(); cu.pa++; } mic.antes = mic.antes * 0.5 + db * 0.5;
+  if (pico > 0.05 && db - mic.antes > 9 && s > 0.25 && performance.now() - mic.clap > 210) { mic.clap = performance.now(); cu.pa++; } mic.antes = mic.antes * 0.5 + db * 0.5;
 }
 // Cámara: se mira solo el color y la luz del centro. La imagen no sale del móvil.
 let cam = null; const mini = document.createElement('canvas'); mini.width = mini.height = 24;
